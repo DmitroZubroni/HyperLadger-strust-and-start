@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Запуск модуля Б1: сеть с организациями Operator и Partners, канал blockchain2026,
+# контракт distribution, стартовые CA-идентичности, API (порт 8091), интерфейс (порт 3005)
+set -e
+cd "$(dirname "$0")"
+ROOT=$PWD
+
+# Старый API держит порт и не даёт запуститься новому
+if (exec 3<>/dev/tcp/127.0.0.1/8091) 2>/dev/null; then
+  echo "Порт 8091 занят: возможно, запущен старый API. Остановите его и запустите снова."
+  exit 1
+fi
+
+trap "kill 0" EXIT
+
+# 1. Копия test-network с организациями Operator и Partners вместо Org1 и Org2 (создаётся один раз)
+cd ../fabric-samples
+if [ ! -d test-network-2026 ]; then
+  cp -R test-network test-network-2026
+  cd test-network-2026
+  mv organizations/fabric-ca/org1 organizations/fabric-ca/operator
+  mv organizations/fabric-ca/org2 organizations/fabric-ca/partners
+  mv organizations/cryptogen/crypto-config-org1.yaml organizations/cryptogen/crypto-config-operator.yaml
+  mv organizations/cryptogen/crypto-config-org2.yaml organizations/cryptogen/crypto-config-partners.yaml
+  perl -pi -e 's/org\$\{ORG\}/\${ORG}/g; s/Org\$\{ORG\}/\${ORGNAME}/g' organizations/ccp-template.json organizations/ccp-template.yaml
+  perl -pi -e 's/sed -e "s\/\\\$\{ORG\}\/\$1\/" /sed -e "s\/\\\${ORG}\/\$1\/" -e "s\/\\\${ORGNAME}\/\$6\/" /; s/^ORG=1$/ORG=org1\nNAME=Org1/; s/^ORG=2$/ORG=org2\nNAME=Org2/; s/\$CAPEM\)/\$CAPEM \$NAME)/' organizations/ccp-generate.sh
+  LC_ALL=C grep -rIlE '[oO]rg[12]' network.sh setOrgEnv.sh organizations/ccp-generate.sh organizations/fabric-ca organizations/cryptogen compose configtx scripts \
+    | LC_ALL=C xargs perl -pi -e 's/org1/operator/g; s/Org1/Operator/g; s/org2/partners/g; s/Org2/Partners/g'
+  cd ..
+fi
+
+# 2. Сеть, канал и контракт. InitLedger вызывается при деплое от имени администратора Operator
+cd test-network-2026
+./network.sh down
+./network.sh up createChannel -ca -c blockchain2026
+./network.sh deployCC -c blockchain2026 -ccn distribution -ccp "$ROOT/backend" -ccl javascript -cci InitLedger
+
+# 3. Стартовые CA-идентичности для демонстрации — только сырые учётные записи в Fabric CA,
+# без обращения к контракту. Организацию на леджере каждый создаёт себе сам: входит формой
+# входа под своим логином, сайт обнаруживает отсутствие организации и вызывает RegisterEmployee
+export PATH=$PWD/../bin:$PATH
+
+create_operator_employee() {  # create_operator_employee <имя> <пароль>
+  export FABRIC_CA_CLIENT_HOME=$PWD/organizations/peerOrganizations/operator.example.com
+  CA_CERT=$PWD/organizations/fabric-ca/operator/ca-cert.pem
+  fabric-ca-client register --caname ca-operator --id.name "$1" --id.secret "$2" --id.type client \
+    --id.affiliation operator.department1 --tls.certfiles "$CA_CERT"
+  fabric-ca-client enroll -u "https://$1:$2@localhost:7054" --caname ca-operator --tls.certfiles "$CA_CERT" \
+    -M "$PWD/organizations/peerOrganizations/operator.example.com/users/$1@operator.example.com/msp"
+}
+
+create_partner() {  # create_partner <имя> <пароль>
+  export FABRIC_CA_CLIENT_HOME=$PWD/organizations/peerOrganizations/partners.example.com
+  CA_CERT=$PWD/organizations/fabric-ca/partners/ca-cert.pem
+  fabric-ca-client register --caname ca-partners --id.name "$1" --id.secret "$2" --id.type client \
+    --id.affiliation partners.department1 --tls.certfiles "$CA_CERT"
+  fabric-ca-client enroll -u "https://$1:$2@localhost:8054" --caname ca-partners --tls.certfiles "$CA_CERT" \
+    -M "$PWD/organizations/peerOrganizations/partners.example.com/users/$1@partners.example.com/msp"
+}
+
+create_operator_employee op_employee1 op_employee1pw
+create_partner supplier1 supplier1pw
+create_partner distributor1 distributor1pw
+create_partner client1 client1pw
+
+echo "========================================================================"
+echo " Демо-учётки созданы в Fabric CA (только CA, без организаций на леджере):"
+echo "   op_employee1 / op_employee1pw   — сотрудник Оператора"
+echo "   supplier1    / supplier1pw      — партнёр (будущий поставщик)"
+echo "   distributor1 / distributor1pw   — партнёр (будущий дистрибьютор)"
+echo "   client1      / client1pw        — партнёр (будущий клиент)"
+echo " Войдите под каждым логином формой ВХОДА (не регистрации) — сайт сам покажет"
+echo " экран завершения регистрации организации (вызывает RegisterEmployee)."
+echo "========================================================================"
+
+# 4. API и интерфейс
+cd "$ROOT/backend" && npm install
+node api.js &
+cd "$ROOT/front" && npm install && npx vite --host --port 3005

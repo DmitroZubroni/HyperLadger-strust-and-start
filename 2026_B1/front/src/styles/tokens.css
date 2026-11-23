@@ -1,0 +1,42 @@
+/* Токены палитры «Сталь» (светлая тема) и шкалы из методики дизайна.
+   Шрифт — системный стек вместо веб-шрифта: на площадке конкурса интернета может не быть. */
+:root {
+  --bg: #f0f8ff;
+  --surface: #fdfeff;
+  --surface-2: #e7eff6;
+  --border: #d8dfe6;
+
+  --text: #182027;
+  --text-muted: #626a72;
+
+  --primary: #487092;
+  --primary-hover: #345c7d;
+  --primary-soft: #e3f0fc;
+  --on-primary: #ffffff;
+
+  --accent: #c49c76;
+  --accent-text: #906a46;
+
+  --danger: #a25850;
+  --danger-soft: #f3e3e1;
+  --success: #377b4d;
+  --success-soft: #e1efe5;
+  --warning: #98602a;
+  --warning-soft: #f3e9db;
+
+  /* шкала текста, px */
+  --fs-12: 12px; --fs-14: 14px; --fs-16: 16px; --fs-18: 18px; --fs-20: 20px;
+  --fs-24: 24px; --fs-30: 30px; --fs-36: 36px;
+
+  /* шкала отступов, px */
+  --sp-4: 4px; --sp-8: 8px; --sp-12: 12px; --sp-16: 16px; --sp-24: 24px;
+  --sp-32: 32px; --sp-48: 48px; --sp-64: 64px;
+
+  --radius: 4px;
+  --font: ui-sans-serif, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+
+  --content-max: 1280px;
+  --control-h: 40px;      /* обычная высота поля/кнопки */
+  --control-h-dense: 32px; /* плотный режим: таблицы, панели инструментов */
+}
